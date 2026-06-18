@@ -39,4 +39,7 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&b.addRunArtifact(todo_tests).step);
     test_step.dependOn(&b.addRunArtifact(main_tests).step);
+
+    const fmt_step = b.step("fmt", "Check source formatting");
+    fmt_step.dependOn(&b.addFmt(.{ .paths = &.{ "src", "build.zig" }, .check = true }).step);
 }
