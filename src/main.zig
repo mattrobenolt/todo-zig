@@ -42,7 +42,7 @@ pub fn main() !void {
             std.process.exit(1);
         }
         if (!todo.isValidText(args[2])) {
-            try stderr_w.interface.print("error: text may not contain newlines\n", .{});
+            try stderr_w.interface.print("error: text may not contain newlines or carriage returns\n", .{});
             try stderr_w.interface.flush();
             std.process.exit(1);
         }

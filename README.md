@@ -39,7 +39,7 @@ todo list
 
 | Command | Description |
 |---|---|
-| `todo add "<text>"` | Append a new not-done item. Text must not contain newlines or carriage returns. |
+| `todo add "<text>"` | Append a new not-done item. Text must not contain newlines (`\n`) or carriage returns (`\r`). |
 | `todo list` | Print all items, 1-based, with done/not-done markers. Read-only — does not modify the DB. |
 | `todo done <n>` | Mark item `<n>` as done (idempotent). `<n>` must be a plain positive integer. |
 
