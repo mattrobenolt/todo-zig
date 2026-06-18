@@ -41,23 +41,39 @@ pub fn main() !void {
             try stderr_w.interface.flush();
             std.process.exit(1);
         }
+        if (!todo.isValidText(args[2])) {
+            try stderr_w.interface.print("error: text may not contain newlines\n", .{});
+            try stderr_w.interface.flush();
+            std.process.exit(1);
+        }
         try store.add(allocator, args[2]);
-        try writeStore(allocator, &store, db_path);
+        writeStore(allocator, &store, db_path) catch |err| {
+            stderr_w.interface.print(
+                "error: cannot write '{s}': {s}\n",
+                .{ db_path, @errorName(err) },
+            ) catch {};
+            stderr_w.interface.flush() catch {};
+            std.process.exit(1);
+        };
     } else if (std.mem.eql(u8, cmd, "list")) {
+        if (args.len != 2) {
+            try stderr_w.interface.print("usage: todo list\n", .{});
+            try stderr_w.interface.flush();
+            std.process.exit(1);
+        }
         var stdout_buf: [4096]u8 = undefined;
         var stdout_w = std.fs.File.stdout().writer(&stdout_buf);
         for (store.items.items, 0..) |item, i| {
             try todo.formatItem(&stdout_w.interface, i + 1, item);
         }
         try stdout_w.interface.flush();
-        try writeStore(allocator, &store, db_path);
     } else if (std.mem.eql(u8, cmd, "done")) {
         if (args.len != 3) {
             try stderr_w.interface.print("usage: todo done <n>\n", .{});
             try stderr_w.interface.flush();
             std.process.exit(1);
         }
-        const n = std.fmt.parseInt(usize, args[2], 10) catch {
+        const n = todo.parseIndex(args[2]) orelse {
             try stderr_w.interface.print("error: '{s}' is not a valid number\n", .{args[2]});
             try stderr_w.interface.flush();
             std.process.exit(1);
@@ -70,7 +86,14 @@ pub fn main() !void {
             try stderr_w.interface.flush();
             std.process.exit(1);
         };
-        try writeStore(allocator, &store, db_path);
+        writeStore(allocator, &store, db_path) catch |err| {
+            stderr_w.interface.print(
+                "error: cannot write '{s}': {s}\n",
+                .{ db_path, @errorName(err) },
+            ) catch {};
+            stderr_w.interface.flush() catch {};
+            std.process.exit(1);
+        };
     } else {
         try stderr_w.interface.print("error: unknown command '{s}'\n", .{cmd});
         try stderr_w.interface.print("usage: todo <add|list|done> [args]\n", .{});

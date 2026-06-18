@@ -35,6 +35,27 @@ pub const Store = struct {
     }
 };
 
+/// Returns false if text contains '\n' or '\r'; true otherwise.
+pub fn isValidText(text: []const u8) bool {
+    for (text) |c| {
+        if (c == '\n' or c == '\r') return false;
+    }
+    return true;
+}
+
+/// Parse a 1-based index from a string of ASCII digits only.
+/// Returns null for empty input, any non-digit character, or integer overflow.
+pub fn parseIndex(s: []const u8) ?usize {
+    if (s.len == 0) return null;
+    var result: usize = 0;
+    for (s) |c| {
+        if (c < '0' or c > '9') return null;
+        result = std.math.mul(usize, result, 10) catch return null;
+        result = std.math.add(usize, result, c - '0') catch return null;
+    }
+    return result;
+}
+
 // Escape text for line storage: \ -> \\, newline -> \n, tab -> \t
 fn escapeText(writer: anytype, text: []const u8) !void {
     for (text) |c| {
@@ -81,12 +102,19 @@ fn unescapeText(allocator: std.mem.Allocator, escaped: []const u8) ![]u8 {
 }
 
 /// Parse DB bytes into a Store. Each non-empty line: `<0|1>\t<escaped-text>`.
+/// Handles both LF and CRLF line endings.
 pub fn parse(allocator: std.mem.Allocator, bytes: []const u8) !Store {
     var store = Store.init();
     errdefer store.deinit(allocator);
 
     var it = std.mem.splitScalar(u8, bytes, '\n');
-    while (it.next()) |line| {
+    while (it.next()) |raw_line| {
+        // Strip a single trailing CR to handle CRLF line endings.
+        const line: []const u8 = if (raw_line.len > 0 and raw_line[raw_line.len - 1] == '\r')
+            raw_line[0 .. raw_line.len - 1]
+        else
+            raw_line;
+
         if (line.len == 0) continue;
 
         const tab = std.mem.indexOfScalar(u8, line, '\t') orelse return error.InvalidFormat;
@@ -241,4 +269,49 @@ test "parse ignores trailing empty line" {
     try std.testing.expect(!parsed.items.items[0].done);
     try std.testing.expectEqualStrings("world", parsed.items.items[1].text);
     try std.testing.expect(parsed.items.items[1].done);
+}
+
+test "parse strips trailing CR (CRLF line endings)" {
+    const allocator = std.testing.allocator;
+    const data = "0\titem1\r\n1\titem2\r\n";
+    var parsed = try parse(allocator, data);
+    defer parsed.deinit(allocator);
+
+    try std.testing.expectEqual(@as(usize, 2), parsed.items.items.len);
+    try std.testing.expectEqualStrings("item1", parsed.items.items[0].text);
+    try std.testing.expect(!parsed.items.items[0].done);
+    try std.testing.expectEqualStrings("item2", parsed.items.items[1].text);
+    try std.testing.expect(parsed.items.items[1].done);
+}
+
+test "isValidText accepts normal text and tabs" {
+    try std.testing.expect(isValidText("hello world"));
+    try std.testing.expect(isValidText(""));
+    try std.testing.expect(isValidText("has\ta\ttab"));
+    try std.testing.expect(isValidText("has\\backslash"));
+}
+
+test "isValidText rejects newlines and carriage returns" {
+    try std.testing.expect(!isValidText("has\nnewline"));
+    try std.testing.expect(!isValidText("has\rCR"));
+    try std.testing.expect(!isValidText("\n"));
+    try std.testing.expect(!isValidText("\r\n"));
+}
+
+test "parseIndex valid inputs" {
+    try std.testing.expectEqual(@as(?usize, 1), parseIndex("1"));
+    try std.testing.expectEqual(@as(?usize, 42), parseIndex("42"));
+    try std.testing.expectEqual(@as(?usize, 1), parseIndex("01")); // leading zero ok
+    try std.testing.expectEqual(@as(?usize, 0), parseIndex("0")); // zero parses (markDone rejects it)
+}
+
+test "parseIndex invalid inputs" {
+    try std.testing.expectEqual(@as(?usize, null), parseIndex(""));
+    try std.testing.expectEqual(@as(?usize, null), parseIndex("+1"));
+    try std.testing.expectEqual(@as(?usize, null), parseIndex("-1"));
+    try std.testing.expectEqual(@as(?usize, null), parseIndex("1.5"));
+    try std.testing.expectEqual(@as(?usize, null), parseIndex("abc"));
+    try std.testing.expectEqual(@as(?usize, null), parseIndex(" 1"));
+    // Overflow: a number far beyond maxInt(usize) must return null, not crash.
+    try std.testing.expectEqual(@as(?usize, null), parseIndex("99999999999999999999999999"));
 }

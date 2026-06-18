@@ -39,11 +39,11 @@ todo list
 
 | Command | Description |
 |---|---|
-| `todo add "<text>"` | Append a new not-done item |
-| `todo list` | Print all items, 1-based, with done/not-done markers |
-| `todo done <n>` | Mark item number `<n>` as done (idempotent) |
+| `todo add "<text>"` | Append a new not-done item. Text must not contain newlines or carriage returns. |
+| `todo list` | Print all items, 1-based, with done/not-done markers. Read-only — does not modify the DB. |
+| `todo done <n>` | Mark item `<n>` as done (idempotent). `<n>` must be a plain positive integer. |
 
-Unknown commands, wrong argument counts, or out-of-range indices exit non-zero with a message on stderr.
+Unknown commands, wrong argument counts, non-integer indices, or out-of-range indices exit non-zero with a message on stderr.
 
 ## DB file
 
@@ -53,11 +53,11 @@ Defaults to `./todo.db`. Override with the `TODO_DB` environment variable:
 TODO_DB=~/.local/share/todo.db todo add "something"
 ```
 
-Every invocation reads and rewrites the DB atomically (temp file + rename in the same directory). A missing file is treated as an empty list.
+`add` and `done` write the DB atomically (temp file + rename in the same directory). `list` is a read-only query and never touches the DB. A missing DB file is treated as an empty list.
 
 ### Format
 
-One item per line: `<flag>\t<text>` where flag is `0` (not done) or `1` (done). Backslash, newline, and tab in text are escaped as `\\`, `\n`, and `\t` respectively, so arbitrary text round-trips safely.
+One item per line: `<flag>\t<text>` where flag is `0` (not done) or `1` (done). Backslash, newline, and tab in stored text are escaped as `\\`, `\n`, and `\t` respectively, so arbitrary text round-trips safely. Both LF and CRLF line endings are accepted on read.
 
 ```
 0	buy milk
